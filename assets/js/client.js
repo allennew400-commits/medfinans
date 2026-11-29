@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 import { formatDate, copyToClipboard, maskPhone } from './utils.js';
 
-// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
+// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК (чтобы видеть проблемы на экране)
 window.addEventListener('error', function(event) {
   console.error('ГЛОБАЛЬНАЯ ОШИБКА:', event.message);
   const container = document.getElementById('client-data-container');
@@ -36,9 +36,29 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+// Временные массивы для редактирования списков
 let tempBanks = [];
 let tempAddresses = [];
 let tempEdo = [];
+
+// --- ФУНКЦИЯ РЕНДЕРА ЗАМЕТОК ---
+function renderNotes() {
+  const notesList = document.getElementById('notes-list');
+  if (!notesList) return;
+  
+  if (!notesData || notesData.length === 0) {
+    notesList.innerHTML = '<p class="text-muted">Заметок пока нет.</p>';
+    return;
+  }
+
+  notesList.innerHTML = notesData.map(n => `
+    <div class="note-card">
+      ${n.event_date ? `<div class="note-date"><i class="fa-regular fa-calendar"></i> Событие: ${formatDate(n.event_date)}</div>` : ''}
+      <div class="note-text">${n.text || ''}</div>
+      <div class="note-author">Добавлено: ${n.created_at ? formatDate(n.created_at) : ''}</div>
+    </div>
+  `).join('');
+}
 
 // --- РЕНДЕР КАРТОЧКИ ---
 function renderClient() {
@@ -178,6 +198,8 @@ function renderClient() {
   renderNotes();
 }
 
+// --- ФУНКЦИИ РЕНДЕРА СПИСКОВ ---
+
 function renderViewBanks() {
   const banks = clientData.banks_data || [];
   if (banks.length === 0) return '<p class="text-muted">Нет данных о банках</p>';
@@ -299,6 +321,7 @@ function bindDynamicListEvents() {
   });
 }
 
+// --- ЗАГРУЗКА ДАННЫХ ---
 async function loadData() {
   if (!clientId) {
     container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;"><h3>Ошибка</h3><p>ID клиента не передан в ссылке.</p></div>`;
@@ -306,13 +329,11 @@ async function loadData() {
   }
 
   try {
-    // 1. Загружаем самого клиента
     const { data: cData, error: cError } = await supabase.from('clients').select('*').eq('id', clientId).single();
     
     if (cError) {
-      // Если ошибка в базе - показываем её прямо на экране
       container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;">
-        <h3>Ошибка базы данных (Клиент)</h3>
+        <h3>Ошибка базы данных</h3>
         <p>${cError.message}</p>
         <p>Код: ${cError.code}</p>
       </div>`;
@@ -321,12 +342,10 @@ async function loadData() {
     
     clientData = cData;
 
-    // 2. Инициализируем массивы
     tempBanks = clientData.banks_data || [];
     tempAddresses = clientData.addresses_data || [];
     tempEdo = clientData.edo_data || [];
 
-    // Если в новых полях пусто, подтягиваем старые данные для отображения
     if (tempBanks.length === 0 && (clientData.bank_bik || clientData.account_number)) {
       tempBanks = [{ bank_name: '', bik: clientData.bank_bik || '', account: clientData.account_number || '' }];
     }
@@ -343,19 +362,9 @@ async function loadData() {
       ];
     }
 
-    // 3. Загружаем заметки
     const { data: nData, error: nError } = await supabase.from('client_notes').select('*').eq('client_id', clientId).order('created_at', { ascending: false });
-    
-    if (nError) {
-      // Если заметки не загрузились - не критично, просто оставляем пустой массив, 
-      // но выводим ошибку в консоль для отладки
-      console.warn("Ошибка загрузки заметок:", nError.message);
-      notesData = [];
-    } else {
-      notesData = nData || [];
-    }
+    notesData = nError ? [] : (nData || []);
 
-    // 4. Отрисовываем
     renderClient();
 
   } catch (error) {
@@ -367,6 +376,7 @@ async function loadData() {
   }
 }
 
+// --- ОБРАБОТЧИКИ КНОПОК ---
 const btnEdit = document.getElementById('btn-edit');
 const btnSave = document.getElementById('btn-save');
 const btnCancel = document.getElementById('btn-cancel');
@@ -499,11 +509,21 @@ if (btnSaveNote) {
   btnSaveNote.addEventListener('click', async () => {
     const text = document.getElementById('note-text').value.trim();
     const date = document.getElementById('note-date').value || null;
+
     if (!text) { alert('Введите текст заметки!'); return; }
+
     const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase.from('client_notes').insert({ client_id: clientId, text: text, event_date: date, created_by: user.id });
-    if (error) alert('Ошибка сохранения заметки: ' + error.message);
-    else {
+
+    const { error } = await supabase.from('client_notes').insert({
+      client_id: clientId,
+      text: text,
+      event_date: date,
+      created_by: user.id
+    });
+
+    if (error) {
+      alert('Ошибка сохранения заметки: ' + error.message);
+    } else {
       document.getElementById('note-text').value = '';
       document.getElementById('note-date').value = '';
       document.getElementById('note-modal').classList.remove('active');
@@ -512,6 +532,7 @@ if (btnSaveNote) {
   });
 }
 
+// --- ФУНКЦИЯ ЗАГРУЗКИ ФАЙЛА ---
 async function uploadFile(file, folder) {
   if (!file) return null;
   const fileExt = file.name.split('.').pop();
@@ -524,4 +545,5 @@ async function uploadFile(file, folder) {
 
 window.copyText = (text, btn) => copyToClipboard(text, btn);
 
+// --- ЗАПУСК ---
 loadData();
