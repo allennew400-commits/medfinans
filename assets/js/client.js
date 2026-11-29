@@ -10,6 +10,7 @@ let notesData = [];
 
 const container = document.getElementById('client-data-container');
 
+// Безопасное экранирование кавычек для onclick
 function escapeQuotes(str) {
   return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
 }
@@ -98,11 +99,29 @@ function renderClient() {
 
     <div class="info-block">
       <div class="info-block-title"><i class="fa-solid fa-paperclip"></i> Файлы и Заметки</div>
+      
       <div class="d-flex gap-4 mb-4 flex-wrap">
-        <a href="${clientData.requisites_file_url || '#'}" target="_blank" class="btn btn-outline ${!clientData.requisites_file_url ? 'disabled' : ''}"><i class="fa-solid fa-file-pdf"></i> Реквизиты</a>
-        <a href="${clientData.license_file_url || '#'}" target="_blank" class="btn btn-outline ${!clientData.license_file_url ? 'disabled' : ''}"><i class="fa-solid fa-file-contract"></i> Лицензия</a>
-        <button class="btn btn-primary" onclick="document.getElementById('note-modal').classList.add('active')"><i class="fa-solid fa-plus"></i> Добавить заметку</button>
+        ${isEditMode ? `
+          <!-- Режим редактирования: загрузка файлов -->
+          <div style="flex: 1; min-width: 250px; padding: 12px; border: 1px dashed rgba(99,102,241,0.3); border-radius: 8px;">
+            <label class="form-label" style="font-weight: 600;">Файл с реквизитами</label>
+            <input type="file" id="upload-requisites" class="form-control" accept=".pdf,.doc,.docx" style="margin-bottom: 8px;">
+            ${clientData.requisites_file_url ? '<small class="text-success"><i class="fa-solid fa-check"></i> Файл уже загружен (новый заменит его)</small>' : '<small class="text-muted">Файл не загружен</small>'}
+          </div>
+          <div style="flex: 1; min-width: 250px; padding: 12px; border: 1px dashed rgba(99,102,241,0.3); border-radius: 8px;">
+            <label class="form-label" style="font-weight: 600;">Файл с лицензией</label>
+            <input type="file" id="upload-license" class="form-control" accept=".pdf,.doc,.docx" style="margin-bottom: 8px;">
+            ${clientData.license_file_url ? '<small class="text-success"><i class="fa-solid fa-check"></i> Файл уже загружен (новый заменит его)</small>' : '<small class="text-muted">Файл не загружен</small>'}
+          </div>
+        ` : `
+          <!-- Режим просмотра: кнопки скачивания -->
+          <a href="${clientData.requisites_file_url || '#'}" target="_blank" class="btn btn-outline ${!clientData.requisites_file_url ? 'disabled' : ''}"><i class="fa-solid fa-file-pdf"></i> Реквизиты</a>
+          <a href="${clientData.license_file_url || '#'}" target="_blank" class="btn btn-outline ${!clientData.license_file_url ? 'disabled' : ''}"><i class="fa-solid fa-file-contract"></i> Лицензия</a>
+        `}
       </div>
+      
+      <button class="btn btn-primary mb-4" onclick="document.getElementById('note-modal').classList.add('active')"><i class="fa-solid fa-plus"></i> Добавить заметку</button>
+      
       <div class="notes-list" id="notes-list"></div>
     </div>
   `;
@@ -134,6 +153,26 @@ function renderNotes() {
       <div class="note-author">Добавлено: ${n.created_at ? formatDate(n.created_at) : ''}</div>
     </div>
   `).join('');
+}
+
+// --- ФУНКЦИЯ ЗАГРУЗКИ ФАЙЛА В SUPABASE STORAGE ---
+async function uploadFile(file, folder) {
+  if (!file) return null;
+  
+  // Генерируем уникальное имя файла
+  const fileExt = file.name.split('.').pop();
+  const fileName = `${clientId}/${folder}_${Date.now()}.${fileExt}`;
+  
+  // Загружаем
+  const { error: uploadError } = await supabase.storage
+    .from('files')
+    .upload(fileName, file, { upsert: true });
+  
+  if (uploadError) throw uploadError;
+  
+  // Получаем публичную ссылку (бакет должен быть публичным)
+  const { data } = supabase.storage.from('files').getPublicUrl(fileName);
+  return data.publicUrl;
 }
 
 // --- ЗАГРУЗКА ДАННЫХ ---
@@ -193,36 +232,67 @@ if (btnCancel) {
 
 if (btnSave) {
   btnSave.addEventListener('click', async () => {
-    btnSave.disabled = true; btnSave.innerHTML = 'Сохранение...';
+    btnSave.disabled = true; 
+    btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Сохранение...';
 
-    const fields = [
-      'kind', 'short_name', 'full_name', 'inn', 'kpp', 'ogrn', 
-      'registration_date', 'registration_authority', 'tax_type', 'work_start_date',
-      'okpo', 'okato', 'oktmo', 'okfs', 'okogu', 'okopf', 'okved',
-      'director_role', 'director_name', 'director_birthday', 'director_phone', 'email_1c', 'email_work',
-      'bank_bik', 'account_number', 'legal_address', 'actual_address', 'tax_office',
-      'edo_astral', 'edo_sbis', 'salary_day', 'advance_day'
-    ];
-    
-    const updates = {};
-    fields.forEach(f => {
-      const el = document.getElementById('edit-' + f);
-      if (el) updates[f] = el.value || null;
-    });
+    try {
+      // 1. Сначала обрабатываем загрузку файлов (если они выбраны)
+      const reqFileInput = document.getElementById('upload-requisites');
+      const licFileInput = document.getElementById('upload-license');
+      
+      let newRequisitesUrl = clientData.requisites_file_url;
+      let newLicenseUrl = clientData.license_file_url;
 
-    const { error } = await supabase.from('clients').update(updates).eq('id', clientId);
-    
-    if (error) {
-      alert('Ошибка сохранения: ' + error.message);
-    } else {
+      if (reqFileInput && reqFileInput.files.length > 0) {
+        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Загрузка реквизитов...';
+        newRequisitesUrl = await uploadFile(reqFileInput.files[0], 'requisites');
+      }
+
+      if (licFileInput && licFileInput.files.length > 0) {
+        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Загрузка лицензии...';
+        newLicenseUrl = await uploadFile(licFileInput.files[0], 'license');
+      }
+
+      // 2. Собираем текстовые поля
+      const fields = [
+        'kind', 'short_name', 'full_name', 'inn', 'kpp', 'ogrn', 
+        'registration_date', 'registration_authority', 'tax_type', 'work_start_date',
+        'okpo', 'okato', 'oktmo', 'okfs', 'okogu', 'okopf', 'okved',
+        'director_role', 'director_name', 'director_birthday', 'director_phone', 'email_1c', 'email_work',
+        'bank_bik', 'account_number', 'legal_address', 'actual_address', 'tax_office',
+        'edo_astral', 'edo_sbis', 'salary_day', 'advance_day'
+      ];
+      
+      const updates = {};
+      fields.forEach(f => {
+        const el = document.getElementById('edit-' + f);
+        if (el) updates[f] = el.value || null;
+      });
+
+      // Добавляем URL файлов
+      updates.requisites_file_url = newRequisitesUrl;
+      updates.license_file_url = newLicenseUrl;
+
+      // 3. Сохраняем в базу
+      const { error } = await supabase.from('clients').update(updates).eq('id', clientId);
+      
+      if (error) throw error;
+
+      // Обновляем локальные данные и выходим из режима редактирования
       clientData = { ...clientData, ...updates };
       isEditMode = false;
       btnEdit.style.display = 'inline-flex';
       btnSave.style.display = 'none';
       btnCancel.style.display = 'none';
       renderClient();
+
+    } catch (error) {
+      console.error("Ошибка сохранения:", error);
+      alert('Ошибка сохранения: ' + error.message);
+    } finally {
+      btnSave.disabled = false; 
+      btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Сохранить';
     }
-    btnSave.disabled = false; btnSave.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Сохранить';
   });
 }
 
@@ -256,4 +326,5 @@ if (btnSaveNote) {
 
 window.copyText = (text, btn) => copyToClipboard(text, btn);
 
+// Запуск
 loadData();
