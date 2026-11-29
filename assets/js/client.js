@@ -23,7 +23,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-// --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ДЛЯ РЕДАКТИРОВАНИЯ СПИСКОВ ---
+// Временные массивы для редактирования
 let tempBanks = [];
 let tempAddresses = [];
 let tempEdo = [];
@@ -113,7 +113,7 @@ function renderClient() {
       <div id="addresses-container">
         ${isEditMode ? renderEditAddresses() : renderViewAddresses()}
       </div>
-      <div class="info-row"><span class="info-label">Налоговая инспекция</span><span class="info-value">${field('tax_office')}</span></div>
+      <div class="info-row mt-4"><span class="info-label">Налоговая инспекция</span><span class="info-value">${field('tax_office')}</span></div>
     </div>
 
     <!-- БЛОК ЭДО И ЗП -->
@@ -174,7 +174,6 @@ function renderClient() {
     document.getElementById('btn-save-bottom').addEventListener('click', () => document.getElementById('btn-save').click());
     document.getElementById('btn-cancel-bottom').addEventListener('click', () => document.getElementById('btn-cancel').click());
     
-    // Привязка кнопок "+ Добавить" и удаления
     bindDynamicListEvents();
   } else {
     document.getElementById('client-title-header').innerHTML = `${clientData.short_name || 'Карточка клиента'}`;
@@ -185,7 +184,6 @@ function renderClient() {
 
 // --- ФУНКЦИИ РЕНДЕРА СПИСКОВ ---
 
-// БАНКИ
 function renderViewBanks() {
   const banks = clientData.banks_data || [];
   if (banks.length === 0) return '<p class="text-muted">Нет данных о банках</p>';
@@ -195,7 +193,6 @@ function renderViewBanks() {
       <span class="info-label">${b.bank_name || 'Банк'}</span>
       <span class="info-value">
         <span>БИК: ${b.bik || '—'} | Счет: ${b.account || '—'}</span>
-        <button class="copy-btn" onclick="window.copyText('${b.bik}', this)"><i class="fa-regular fa-copy"></i></button>
       </span>
     </div>
   `).join('');
@@ -225,7 +222,6 @@ function renderEditBanks() {
   `;
 }
 
-// АДРЕСА
 function renderViewAddresses() {
   const addresses = clientData.addresses_data || [];
   if (addresses.length === 0) return '<p class="text-muted">Нет данных об адресах</p>';
@@ -261,7 +257,6 @@ function renderEditAddresses() {
   `;
 }
 
-// ЭДО
 function renderViewEdo() {
   const edo = clientData.edo_data || [];
   if (edo.length === 0) return '<p class="text-muted">Нет данных об ЭДО</p>';
@@ -299,7 +294,6 @@ function renderEditEdo() {
 
 // --- ОБРАБОТЧИКИ СПИСКОВ ---
 function bindDynamicListEvents() {
-  // Сбор данных из инпутов перед перерисовкой
   const collectBankData = () => {
     const newBanks = [];
     document.querySelectorAll('.bank-name').forEach((el, i) => {
@@ -334,18 +328,18 @@ function bindDynamicListEvents() {
     if (newEdo.length > 0) tempEdo = newEdo;
   };
 
-  // Обработчики событий
   document.getElementById('add-bank-btn')?.addEventListener('click', () => {
     collectBankData();
     tempBanks.push({ bank_name: '', bik: '', account: '' });
     document.getElementById('banks-container').innerHTML = renderEditBanks();
-    bindDynamicListEvents(); // Перепривязываем
+    bindDynamicListEvents();
   });
 
   document.querySelectorAll('.remove-bank').forEach(btn => {
     btn.addEventListener('click', (e) => {
       collectBankData();
-      tempBanks.splice(parseInt(e.target.dataset.index), 1);
+      const index = parseInt(btn.dataset.index); // ИСПРАВЛЕНО: берем из btn, а не e.target
+      tempBanks.splice(index, 1);
       document.getElementById('banks-container').innerHTML = renderEditBanks();
       bindDynamicListEvents();
     });
@@ -361,7 +355,8 @@ function bindDynamicListEvents() {
   document.querySelectorAll('.remove-address').forEach(btn => {
     btn.addEventListener('click', (e) => {
       collectAddressData();
-      tempAddresses.splice(parseInt(e.target.dataset.index), 1);
+      const index = parseInt(btn.dataset.index); // ИСПРАВЛЕНО
+      tempAddresses.splice(index, 1);
       document.getElementById('addresses-container').innerHTML = renderEditAddresses();
       bindDynamicListEvents();
     });
@@ -377,7 +372,8 @@ function bindDynamicListEvents() {
   document.querySelectorAll('.remove-edo').forEach(btn => {
     btn.addEventListener('click', (e) => {
       collectEdoData();
-      tempEdo.splice(parseInt(e.target.dataset.index), 1);
+      const index = parseInt(btn.dataset.index); // ИСПРАВЛЕНО
+      tempEdo.splice(index, 1);
       document.getElementById('edo-container').innerHTML = renderEditEdo();
       bindDynamicListEvents();
     });
@@ -397,10 +393,27 @@ async function loadData() {
     
     clientData = cData;
 
-    // Инициализация временных массивов для редактирования
+    // Инициализация временных массивов
     tempBanks = clientData.banks_data || [];
     tempAddresses = clientData.addresses_data || [];
     tempEdo = clientData.edo_data || [];
+
+    // Если в базе пусто, а старые поля были заполнены - создаем дефолтные записи для отображения
+    if (tempBanks.length === 0 && (clientData.bank_bik || clientData.account_number)) {
+      tempBanks = [{ bank_name: '', bik: clientData.bank_bik || '', account: clientData.account_number || '' }];
+    }
+    if (tempAddresses.length === 0 && (clientData.legal_address || clientData.actual_address)) {
+      tempAddresses = [
+        { type: 'Юридический', address: clientData.legal_address || '' },
+        { type: 'Фактический', address: clientData.actual_address || '' }
+      ];
+    }
+    if (tempEdo.length === 0 && (clientData.edo_astral || clientData.edo_sbis)) {
+      tempEdo = [
+        { service: 'Калуга Астрал', id: clientData.edo_astral || '' },
+        { service: 'СБИС', id: clientData.edo_sbis || '' }
+      ];
+    }
 
     const { data: nData, error: nError } = await supabase.from('client_notes').select('*').eq('client_id', clientId).order('created_at', { ascending: false });
     notesData = nError ? [] : (nData || []);
@@ -430,10 +443,29 @@ if (btnEdit) {
     btnEdit.style.display = 'none';
     btnSave.style.display = 'inline-flex';
     btnCancel.style.display = 'inline-flex';
-    // При входе в режим редактирования сбрасываем временные массивы на актуальные из базы
+    
+    // Синхронизация временных массивов с базой при входе в редактирование
     tempBanks = clientData.banks_data || [];
     tempAddresses = clientData.addresses_data || [];
     tempEdo = clientData.edo_data || [];
+
+    // Если в новых массивах пусто, подтягиваем старые поля
+    if (tempBanks.length === 0 && (clientData.bank_bik || clientData.account_number)) {
+      tempBanks = [{ bank_name: '', bik: clientData.bank_bik || '', account: clientData.account_number || '' }];
+    }
+    if (tempAddresses.length === 0 && (clientData.legal_address || clientData.actual_address)) {
+      tempAddresses = [
+        { type: 'Юридический', address: clientData.legal_address || '' },
+        { type: 'Фактический', address: clientData.actual_address || '' }
+      ];
+    }
+    if (tempEdo.length === 0 && (clientData.edo_astral || clientData.edo_sbis)) {
+      tempEdo = [
+        { service: 'Калуга Астрал', id: clientData.edo_astral || '' },
+        { service: 'СБИС', id: clientData.edo_sbis || '' }
+      ];
+    }
+    
     renderClient();
   });
 }
@@ -454,7 +486,6 @@ if (btnSave) {
     btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;border-top-color:white;display:inline-block;vertical-align:middle;margin-right:8px;"></div> Сохранение...';
 
     try {
-      // 1. Сбор данных из динамических списков (так как мы могли не нажать "Добавить", а просто изменить существующие)
       const finalBanks = [];
       document.querySelectorAll('.bank-name').forEach((el, i) => {
         finalBanks.push({
@@ -480,7 +511,6 @@ if (btnSave) {
         });
       });
 
-      // 2. Загрузка файлов
       const reqFileInput = document.getElementById('upload-requisites');
       const licFileInput = document.getElementById('upload-license');
       
@@ -497,7 +527,6 @@ if (btnSave) {
         newLicenseUrl = await uploadFile(licFileInput.files[0], 'license');
       }
 
-      // 3. Сбор обычных полей
       const fields = [
         'kind', 'short_name', 'full_name', 'inn', 'kpp', 'ogrn', 
         'registration_date', 'registration_authority', 'tax_type', 'work_start_date',
@@ -518,7 +547,6 @@ if (btnSave) {
         }
       });
 
-      // Добавляем динамические данные и файлы
       updates.banks_data = finalBanks.filter(b => b.bank_name || b.bik || b.account);
       updates.addresses_data = finalAddresses.filter(a => a.type || a.address);
       updates.edo_data = finalEdo.filter(e => e.service || e.id);
