@@ -59,6 +59,17 @@ function renderClient() {
     </div>
 
     <div class="info-block">
+      <div class="info-block-title"><i class="fa-solid fa-chart-simple"></i> Коды статистики</div>
+      <div class="info-row"><span class="info-label">ОКПО</span><span class="info-value">${field('okpo')}</span></div>
+      <div class="info-row"><span class="info-label">ОКАТО</span><span class="info-value">${field('okato')}</span></div>
+      <div class="info-row"><span class="info-label">ОКТМО</span><span class="info-value">${field('oktmo')}</span></div>
+      <div class="info-row"><span class="info-label">ОКФС</span><span class="info-value">${field('okfs')}</span></div>
+      <div class="info-row"><span class="info-label">ОКОГУ</span><span class="info-value">${field('okogu')}</span></div>
+      <div class="info-row"><span class="info-label">ОКОПФ</span><span class="info-value">${field('okopf')}</span></div>
+      <div class="info-row"><span class="info-label">ОКВЭД</span><span class="info-value">${field('okved')}</span></div>
+    </div>
+
+    <div class="info-block">
       <div class="info-block-title"><i class="fa-solid fa-user-tie"></i> Руководитель</div>
       <div class="info-row"><span class="info-label">Роль</span><span class="info-value">${field('director_role', false, false, true, ['Директор', 'Генеральный директор'])}</span></div>
       <div class="info-row"><span class="info-label">ФИО</span><span class="info-value">${field('director_name')}</span></div>
@@ -78,10 +89,7 @@ function renderClient() {
     </div>
 
     <div class="info-block">
-      <div class="info-block-title"><i class="fa-solid fa-file-shield"></i> Коды, ЭДО и ЗП</div>
-      <div class="info-row"><span class="info-label">ОКОПФ</span><span class="info-value">${field('okopf')}</span></div>
-      <div class="info-row"><span class="info-label">ОКФС</span><span class="info-value">${field('okfs')}</span></div>
-      <div class="info-row"><span class="info-label">ОКВЭД</span><span class="info-value">${field('okved')}</span></div>
+      <div class="info-block-title"><i class="fa-solid fa-file-shield"></i> ЭДО и ЗП</div>
       <div class="info-row"><span class="info-label">Калуга Астрал</span><span class="info-value">${field('edo_astral')}</span></div>
       <div class="info-row"><span class="info-label">СБИС</span><span class="info-value">${field('edo_sbis')}</span></div>
       <div class="info-row"><span class="info-label">Дата зарплаты</span><span class="info-value">${field('salary_day', false, false, true, ['5','10','15','20','25','30'])}</span></div>
@@ -187,7 +195,14 @@ if (btnSave) {
   btnSave.addEventListener('click', async () => {
     btnSave.disabled = true; btnSave.innerHTML = 'Сохранение...';
 
-    const fields = ['kind', 'short_name', 'full_name', 'inn', 'kpp', 'ogrn', 'director_role', 'director_name', 'director_birthday', 'director_phone', 'email_1c', 'email_work', 'registration_date', 'registration_authority', 'tax_type', 'bank_bik', 'account_number', 'legal_address', 'actual_address', 'tax_office', 'okopf', 'okfs', 'okved', 'edo_astral', 'edo_sbis', 'salary_day', 'advance_day', 'work_start_date'];
+    const fields = [
+      'kind', 'short_name', 'full_name', 'inn', 'kpp', 'ogrn', 
+      'registration_date', 'registration_authority', 'tax_type', 'work_start_date',
+      'okpo', 'okato', 'oktmo', 'okfs', 'okogu', 'okopf', 'okved',
+      'director_role', 'director_name', 'director_birthday', 'director_phone', 'email_1c', 'email_work',
+      'bank_bik', 'account_number', 'legal_address', 'actual_address', 'tax_office',
+      'edo_astral', 'edo_sbis', 'salary_day', 'advance_day'
+    ];
     
     const updates = {};
     fields.forEach(f => {
