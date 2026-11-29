@@ -309,9 +309,18 @@ if (btnSave) {
       updates.requisites_file_url = newRequisitesUrl;
       updates.license_file_url = newLicenseUrl;
 
-      const { error } = await supabase.from('clients').update(updates).eq('id', clientId);
+      // === ОТЛАДКА: Смотрим, что уходит в базу ===
+      console.log("ОТПРАВЛЯЕМ В БАЗУ:", updates);
+      console.log("Краткое наименование перед отправкой:", updates.short_name);
+      // ============================================
+
+      const { data, error } = await supabase.from('clients').update(updates).eq('id', clientId).select();
       
       if (error) throw error;
+
+      // === ОТЛАДКА: Смотрим, что вернула база ===
+      console.log("БАЗА ВЕРНУЛА:", data);
+      // ==========================================
 
       clientData = { ...clientData, ...updates };
       isEditMode = false;
