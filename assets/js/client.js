@@ -380,25 +380,32 @@ function bindDynamicListEvents() {
   });
 }
 
-// --- ЗАГРУЗКА ДАННЫХ ---
 async function loadData() {
+  console.log("1. Начало загрузки данных. ID:", clientId);
+  
   if (!clientId) {
+    console.error("2. ОШИБКА: Нет ID клиента в ссылке!");
     container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;"><h3>Ошибка</h3><p>ID клиента не передан в ссылке.</p></div>`;
     return;
   }
 
   try {
+    console.log("3. Отправка запроса к Supabase...");
     const { data: cData, error: cError } = await supabase.from('clients').select('*').eq('id', clientId).single();
-    if (cError) throw new Error(`Ошибка базы данных: ${cError.message}`);
+    
+    console.log("4. Ответ от Supabase:", { cData, cError });
+    
+    if (cError) {
+      throw new Error(`Ошибка базы данных: ${cError.message} (Код: ${cError.code})`);
+    }
     
     clientData = cData;
+    console.log("5. Данные клиента получены успешно:", clientData);
 
-    // Инициализация временных массивов
     tempBanks = clientData.banks_data || [];
     tempAddresses = clientData.addresses_data || [];
     tempEdo = clientData.edo_data || [];
 
-    // Если в базе пусто, а старые поля были заполнены - создаем дефолтные записи для отображения
     if (tempBanks.length === 0 && (clientData.bank_bik || clientData.account_number)) {
       tempBanks = [{ bank_name: '', bik: clientData.bank_bik || '', account: clientData.account_number || '' }];
     }
@@ -414,18 +421,24 @@ async function loadData() {
         { service: 'СБИС', id: clientData.edo_sbis || '' }
       ];
     }
+    console.log("6. Массивы инициализированы:", { tempBanks, tempAddresses, tempEdo });
 
+    console.log("7. Загрузка заметок...");
     const { data: nData, error: nError } = await supabase.from('client_notes').select('*').eq('client_id', clientId).order('created_at', { ascending: false });
     notesData = nError ? [] : (nData || []);
+    console.log("8. Заметки загружены:", notesData);
 
+    console.log("9. Вызов renderClient()...");
     renderClient();
+    console.log("10. renderClient() выполнен успешно.");
 
   } catch (error) {
-    console.error("Ошибка загрузки:", error);
+    console.error("КРИТИЧЕСКАЯ ОШИБКА:", error);
     container.innerHTML = `
-      <div class="card col-12" style="border-left: 4px solid var(--danger);">
+      <div class="card col-12" style="border-left: 4px solid var(--danger); padding: 20px;">
         <h3 class="text-danger mb-2">Не удалось загрузить карточку</h3>
-        <p class="text-main">${error.message}</p>
+        <p class="text-main" style="font-weight: bold; font-size: 1.1rem;">${error.message}</p>
+        <p class="text-muted text-sm mt-2">Проверьте консоль браузера (F12) для подробностей.</p>
         <a href="clients.html" class="btn btn-outline mt-4">Вернуться к списку</a>
       </div>
     `;
