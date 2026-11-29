@@ -10,15 +10,27 @@ let notesData = [];
 
 const container = document.getElementById('client-data-container');
 
+// Безопасное экранирование кавычек для onclick
 function escapeQuotes(str) {
   return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
 }
 
 // --- РЕНДЕР КАРТОЧКИ ---
 function renderClient() {
+  // Универсальная функция для поля
   const field = (key, isDate = false, isPhone = false, isSelect = false, options = [], isTextarea = false) => {
-    let value = clientData[key] ?? '';
-    if (isDate && value) value = formatDate(value);
+    // Безопасное получение значения: если null/undefined - пустая строка
+    let rawValue = clientData[key];
+    let value = (rawValue === null || rawValue === undefined) ? '' : String(rawValue);
+    
+    // Для дат в режиме просмотра форматируем
+    let displayValue = value;
+    if (isDate && value) {
+      // Проверяем, похоже ли значение на дату (YYYY-MM-DD)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        displayValue = formatDate(value);
+      }
+    }
     
     if (isEditMode) {
       if (isSelect) {
@@ -29,17 +41,26 @@ function renderClient() {
       if (isTextarea) {
         return `<textarea class="form-control" id="edit-${key}" rows="2">${value}</textarea>`;
       }
+      
+      // Для input type="date" нужен формат YYYY-MM-DD
       let inputValue = value;
-      if (isDate && value && typeof value === 'string' && value.includes('.')) {
-        inputValue = value.split('.').reverse().join('-');
+      if (isDate && value && value.includes('.')) {
+        // Если пришло в формате DD.MM.YYYY, конвертируем
+        const parts = value.split('.');
+        if (parts.length === 3) {
+          inputValue = `${parts[2]}-${parts[1]}-${parts[0]}`;
+        }
       }
+      // Если уже YYYY-MM-DD - оставляем как есть
+      
       return `<input type="${isDate ? 'date' : 'text'}" class="form-control ${isPhone ? 'phone-input' : ''}" id="edit-${key}" value="${inputValue}">`;
     }
     
-    if (!value && value !== 0) return '<span class="text-muted">—</span>';
+    // Режим просмотра
+    if (!displayValue && displayValue !== 0) return '<span class="text-muted">—</span>';
     return `
-      <span>${value}</span>
-      <button class="copy-btn" onclick="window.copyText('${escapeQuotes(value)}', this)"><i class="fa-regular fa-copy"></i></button>
+      <span>${displayValue}</span>
+      <button class="copy-btn" onclick="window.copyText('${escapeQuotes(displayValue)}', this)"><i class="fa-regular fa-copy"></i></button>
     `;
   };
 
@@ -143,12 +164,12 @@ function renderClient() {
     document.querySelectorAll('.phone-input').forEach(input => maskPhone(input));
     document.getElementById('client-title-header').innerHTML = `Редактирование: ${clientData.short_name || ''}`;
     
-    // Привязываем нижние кнопки к тем же функциям
+    // Привязываем нижние кнопки
     document.getElementById('btn-save-bottom').addEventListener('click', () => {
-      document.getElementById('btn-save').click(); // Вызываем клик по верхней кнопке сохранения
+      document.getElementById('btn-save').click();
     });
     document.getElementById('btn-cancel-bottom').addEventListener('click', () => {
-      document.getElementById('btn-cancel').click(); // Вызываем клик по верхней кнопке отмены
+      document.getElementById('btn-cancel').click();
     });
   } else {
     document.getElementById('client-title-header').innerHTML = `${clientData.short_name || 'Карточка клиента'}`;
@@ -251,7 +272,7 @@ if (btnCancel) {
 if (btnSave) {
   btnSave.addEventListener('click', async () => {
     btnSave.disabled = true; 
-    btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Сохранение...';
+    btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;border-top-color:white;display:inline-block;vertical-align:middle;margin-right:8px;"></div> Сохранение...';
 
     try {
       const reqFileInput = document.getElementById('upload-requisites');
@@ -261,12 +282,12 @@ if (btnSave) {
       let newLicenseUrl = clientData.license_file_url;
 
       if (reqFileInput && reqFileInput.files.length > 0) {
-        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Загрузка реквизитов...';
+        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;border-top-color:white;display:inline-block;vertical-align:middle;margin-right:8px;"></div> Загрузка реквизитов...';
         newRequisitesUrl = await uploadFile(reqFileInput.files[0], 'requisites');
       }
 
       if (licFileInput && licFileInput.files.length > 0) {
-        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;"></div> Загрузка лицензии...';
+        btnSave.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px;border-top-color:white;display:inline-block;vertical-align:middle;margin-right:8px;"></div> Загрузка лицензии...';
         newLicenseUrl = await uploadFile(licFileInput.files[0], 'license');
       }
 
