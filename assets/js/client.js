@@ -300,30 +300,33 @@ function bindDynamicListEvents() {
 }
 
 async function loadData() {
-  console.log("1. Начало загрузки данных. ID:", clientId);
   if (!clientId) {
-    console.error("2. ОШИБКА: Нет ID клиента в ссылке!");
     container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;"><h3>Ошибка</h3><p>ID клиента не передан в ссылке.</p></div>`;
     return;
   }
 
   try {
-    console.log("3. Отправка запроса к Supabase...");
+    // 1. Загружаем самого клиента
     const { data: cData, error: cError } = await supabase.from('clients').select('*').eq('id', clientId).single();
     
-    console.log("4. Ответ от Supabase:", { cData, cError });
-    
     if (cError) {
-      throw new Error(`Ошибка базы данных: ${cError.message} (Код: ${cError.code})`);
+      // Если ошибка в базе - показываем её прямо на экране
+      container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;">
+        <h3>Ошибка базы данных (Клиент)</h3>
+        <p>${cError.message}</p>
+        <p>Код: ${cError.code}</p>
+      </div>`;
+      return;
     }
     
     clientData = cData;
-    console.log("5. Данные клиента получены успешно:", clientData);
 
+    // 2. Инициализируем массивы
     tempBanks = clientData.banks_data || [];
     tempAddresses = clientData.addresses_data || [];
     tempEdo = clientData.edo_data || [];
 
+    // Если в новых полях пусто, подтягиваем старые данные для отображения
     if (tempBanks.length === 0 && (clientData.bank_bik || clientData.account_number)) {
       tempBanks = [{ bank_name: '', bik: clientData.bank_bik || '', account: clientData.account_number || '' }];
     }
@@ -339,27 +342,28 @@ async function loadData() {
         { service: 'СБИС', id: clientData.edo_sbis || '' }
       ];
     }
-    console.log("6. Массивы инициализированы:", { tempBanks, tempAddresses, tempEdo });
 
-    console.log("7. Загрузка заметок...");
+    // 3. Загружаем заметки
     const { data: nData, error: nError } = await supabase.from('client_notes').select('*').eq('client_id', clientId).order('created_at', { ascending: false });
-    notesData = nError ? [] : (nData || []);
-    console.log("8. Заметки загружены:", notesData);
+    
+    if (nError) {
+      // Если заметки не загрузились - не критично, просто оставляем пустой массив, 
+      // но выводим ошибку в консоль для отладки
+      console.warn("Ошибка загрузки заметок:", nError.message);
+      notesData = [];
+    } else {
+      notesData = nData || [];
+    }
 
-    console.log("9. Вызов renderClient()...");
+    // 4. Отрисовываем
     renderClient();
-    console.log("10. renderClient() выполнен успешно.");
 
   } catch (error) {
-    console.error("КРИТИЧЕСКАЯ ОШИБКА:", error);
-    container.innerHTML = `
-      <div class="card col-12" style="border-left: 4px solid var(--danger); padding: 20px;">
-        <h3 class="text-danger mb-2">Не удалось загрузить карточку</h3>
-        <p class="text-main" style="font-weight: bold; font-size: 1.1rem;">${error.message}</p>
-        <p class="text-muted text-sm mt-2">Проверьте консоль браузера (F12) для подробностей.</p>
-        <a href="clients.html" class="btn btn-outline mt-4">Вернуться к списку</a>
-      </div>
-    `;
+    console.error("Критическая ошибка JS:", error);
+    container.innerHTML = `<div class="card col-12 text-danger" style="padding: 20px;">
+        <h3>Ошибка скрипта</h3>
+        <p>${error.message}</p>
+    </div>`;
   }
 }
 
