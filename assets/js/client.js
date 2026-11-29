@@ -15,6 +15,16 @@ function escapeQuotes(str) {
   return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
 }
 
+// Безопасное экранирование для HTML-атрибутов (инпутов, textarea)
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // --- РЕНДЕР КАРТОЧКИ ---
 function renderClient() {
   // Универсальная функция для поля
@@ -39,7 +49,7 @@ function renderClient() {
         </select>`;
       }
       if (isTextarea) {
-        return `<textarea class="form-control" id="edit-${key}" rows="2">${value}</textarea>`;
+        return `<textarea class="form-control" id="edit-${key}" rows="2">${escapeHtml(value)}</textarea>`;
       }
       
       // Для input type="date" нужен формат YYYY-MM-DD
@@ -51,9 +61,9 @@ function renderClient() {
           inputValue = `${parts[2]}-${parts[1]}-${parts[0]}`;
         }
       }
-      // Если уже YYYY-MM-DD - оставляем как есть
       
-      return `<input type="${isDate ? 'date' : 'text'}" class="form-control ${isPhone ? 'phone-input' : ''}" id="edit-${key}" value="${inputValue}">`;
+      // Применяем escapeHtml для безопасной вставки в атрибут value
+      return `<input type="${isDate ? 'date' : 'text'}" class="form-control ${isPhone ? 'phone-input' : ''}" id="edit-${key}" value="${escapeHtml(inputValue)}">`;
     }
     
     // Режим просмотра
@@ -316,18 +326,9 @@ if (btnSave) {
       updates.requisites_file_url = newRequisitesUrl;
       updates.license_file_url = newLicenseUrl;
 
-      // === ОТЛАДКА: Смотрим, что уходит в базу ===
-      console.log("ОТПРАВЛЯЕМ В БАЗУ:", updates);
-      console.log("Краткое наименование перед отправкой:", updates.short_name);
-      // ============================================
-
       const { data, error } = await supabase.from('clients').update(updates).eq('id', clientId).select();
       
       if (error) throw error;
-
-      // === ОТЛАДКА: Смотрим, что вернула база ===
-      console.log("БАЗА ВЕРНУЛА:", data);
-      // ==========================================
 
       clientData = { ...clientData, ...updates };
       isEditMode = false;
