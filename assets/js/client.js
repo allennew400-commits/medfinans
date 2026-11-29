@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 import { formatDate, copyToClipboard, maskPhone } from './utils.js';
 
-// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК (чтобы видеть проблемы на экране)
+// ГЛОБАЛЬНЫЙ ПЕРЕХВАТЧИК ОШИБОК
 window.addEventListener('error', function(event) {
   console.error('ГЛОБАЛЬНАЯ ОШИБКА:', event.message);
   const container = document.getElementById('client-data-container');
@@ -58,6 +58,128 @@ function renderNotes() {
       <div class="note-author">Добавлено: ${n.created_at ? formatDate(n.created_at) : ''}</div>
     </div>
   `).join('');
+}
+
+// --- ФУНКЦИИ РЕНДЕРА СПИСКОВ (БАНКИ, АДРЕСА, ЭДО) ---
+function renderViewBanks() {
+  const banks = clientData.banks_data || [];
+  if (banks.length === 0) return '<p class="text-muted">Нет данных о банках</p>';
+  return banks.map(b => `
+    <div class="info-row">
+      <span class="info-label">${b.bank_name || 'Банк'}</span>
+      <span class="info-value"><span>БИК: ${b.bik || '—'} | Счет: ${b.account || '—'}</span></span>
+    </div>
+  `).join('');
+}
+
+function renderEditBanks() {
+  return tempBanks.map((b, index) => `
+    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
+      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-bank" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
+      <div class="dashboard-grid" style="gap: 12px;">
+        <div class="form-group col-12" style="margin: 0;"><label class="form-label">Наименование банка</label><input type="text" class="form-control bank-name" value="${escapeHtml(b.bank_name || '')}" placeholder="Сбербанк"></div>
+        <div class="form-group col-6" style="margin: 0;"><label class="form-label">БИК</label><input type="text" class="form-control bank-bik" value="${escapeHtml(b.bik || '')}"></div>
+        <div class="form-group col-6" style="margin: 0;"><label class="form-label">Расчетный счет</label><input type="text" class="form-control bank-account" value="${escapeHtml(b.account || '')}"></div>
+      </div>
+    </div>
+  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-bank-btn"><i class="fa-solid fa-plus"></i> Добавить еще банк</button>`;
+}
+
+function renderViewAddresses() {
+  const addresses = clientData.addresses_data || [];
+  if (addresses.length === 0) return '<p class="text-muted">Нет данных об адресах</p>';
+  return addresses.map(a => `
+    <div class="info-row"><span class="info-label">${a.type || 'Адрес'}</span><span class="info-value"><span>${a.address || '—'}</span></span></div>
+  `).join('');
+}
+
+function renderEditAddresses() {
+  return tempAddresses.map((a, index) => `
+    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
+      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-address" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
+      <div class="dashboard-grid" style="gap: 12px;">
+        <div class="form-group col-4" style="margin: 0;"><label class="form-label">Тип</label><input type="text" class="form-control addr-type" value="${escapeHtml(a.type || '')}"></div>
+        <div class="form-group col-8" style="margin: 0;"><label class="form-label">Адрес</label><input type="text" class="form-control addr-text" value="${escapeHtml(a.address || '')}"></div>
+      </div>
+    </div>
+  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-address-btn"><i class="fa-solid fa-plus"></i> Добавить еще адрес</button>`;
+}
+
+function renderViewEdo() {
+  const edo = clientData.edo_data || [];
+  if (edo.length === 0) return '<p class="text-muted">Нет данных об ЭДО</p>';
+  return edo.map(e => `
+    <div class="info-row"><span class="info-label">${e.service || 'ЭДО'}</span><span class="info-value"><span>${e.id || '—'}</span></span></div>
+  `).join('');
+}
+
+function renderEditEdo() {
+  return tempEdo.map((e, index) => `
+    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
+      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-edo" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
+      <div class="dashboard-grid" style="gap: 12px;">
+        <div class="form-group col-4" style="margin: 0;"><label class="form-label">Сервис</label><input type="text" class="form-control edo-service" value="${escapeHtml(e.service || '')}"></div>
+        <div class="form-group col-8" style="margin: 0;"><label class="form-label">Идентификатор</label><input type="text" class="form-control edo-id" value="${escapeHtml(e.id || '')}"></div>
+      </div>
+    </div>
+  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-edo-btn"><i class="fa-solid fa-plus"></i> Добавить еще ЭДО</button>`;
+}
+
+function bindDynamicListEvents() {
+  const collectBankData = () => {
+    const newBanks = [];
+    document.querySelectorAll('.bank-name').forEach((el, i) => {
+      newBanks.push({ bank_name: el.value, bik: document.querySelectorAll('.bank-bik')[i]?.value || '', account: document.querySelectorAll('.bank-account')[i]?.value || '' });
+    });
+    if (newBanks.length > 0) tempBanks = newBanks;
+  };
+  const collectAddressData = () => {
+    const newAddrs = [];
+    document.querySelectorAll('.addr-type').forEach((el, i) => {
+      newAddrs.push({ type: el.value, address: document.querySelectorAll('.addr-text')[i]?.value || '' });
+    });
+    if (newAddrs.length > 0) tempAddresses = newAddrs;
+  };
+  const collectEdoData = () => {
+    const newEdo = [];
+    document.querySelectorAll('.edo-service').forEach((el, i) => {
+      newEdo.push({ service: el.value, id: document.querySelectorAll('.edo-id')[i]?.value || '' });
+    });
+    if (newEdo.length > 0) tempEdo = newEdo;
+  };
+
+  document.getElementById('add-bank-btn')?.addEventListener('click', () => {
+    collectBankData(); tempBanks.push({ bank_name: '', bik: '', account: '' });
+    document.getElementById('banks-container').innerHTML = renderEditBanks(); bindDynamicListEvents();
+  });
+  document.querySelectorAll('.remove-bank').forEach(btn => {
+    btn.addEventListener('click', () => {
+      collectBankData(); tempBanks.splice(parseInt(btn.dataset.index), 1);
+      document.getElementById('banks-container').innerHTML = renderEditBanks(); bindDynamicListEvents();
+    });
+  });
+
+  document.getElementById('add-address-btn')?.addEventListener('click', () => {
+    collectAddressData(); tempAddresses.push({ type: '', address: '' });
+    document.getElementById('addresses-container').innerHTML = renderEditAddresses(); bindDynamicListEvents();
+  });
+  document.querySelectorAll('.remove-address').forEach(btn => {
+    btn.addEventListener('click', () => {
+      collectAddressData(); tempAddresses.splice(parseInt(btn.dataset.index), 1);
+      document.getElementById('addresses-container').innerHTML = renderEditAddresses(); bindDynamicListEvents();
+    });
+  });
+
+  document.getElementById('add-edo-btn')?.addEventListener('click', () => {
+    collectEdoData(); tempEdo.push({ service: '', id: '' });
+    document.getElementById('edo-container').innerHTML = renderEditEdo(); bindDynamicListEvents();
+  });
+  document.querySelectorAll('.remove-edo').forEach(btn => {
+    btn.addEventListener('click', () => {
+      collectEdoData(); tempEdo.splice(parseInt(btn.dataset.index), 1);
+      document.getElementById('edo-container').innerHTML = renderEditEdo(); bindDynamicListEvents();
+    });
+  });
 }
 
 // --- РЕНДЕР КАРТОЧКИ ---
@@ -195,130 +317,7 @@ function renderClient() {
     document.getElementById('client-title-header').innerHTML = `${clientData.short_name || 'Карточка клиента'}`;
   }
 
-  renderNotes();
-}
-
-// --- ФУНКЦИИ РЕНДЕРА СПИСКОВ ---
-
-function renderViewBanks() {
-  const banks = clientData.banks_data || [];
-  if (banks.length === 0) return '<p class="text-muted">Нет данных о банках</p>';
-  return banks.map(b => `
-    <div class="info-row">
-      <span class="info-label">${b.bank_name || 'Банк'}</span>
-      <span class="info-value"><span>БИК: ${b.bik || '—'} | Счет: ${b.account || '—'}</span></span>
-    </div>
-  `).join('');
-}
-
-function renderEditBanks() {
-  return tempBanks.map((b, index) => `
-    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
-      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-bank" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
-      <div class="dashboard-grid" style="gap: 12px;">
-        <div class="form-group col-12" style="margin: 0;"><label class="form-label">Наименование банка</label><input type="text" class="form-control bank-name" value="${escapeHtml(b.bank_name || '')}" placeholder="Сбербанк"></div>
-        <div class="form-group col-6" style="margin: 0;"><label class="form-label">БИК</label><input type="text" class="form-control bank-bik" value="${escapeHtml(b.bik || '')}"></div>
-        <div class="form-group col-6" style="margin: 0;"><label class="form-label">Расчетный счет</label><input type="text" class="form-control bank-account" value="${escapeHtml(b.account || '')}"></div>
-      </div>
-    </div>
-  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-bank-btn"><i class="fa-solid fa-plus"></i> Добавить еще банк</button>`;
-}
-
-function renderViewAddresses() {
-  const addresses = clientData.addresses_data || [];
-  if (addresses.length === 0) return '<p class="text-muted">Нет данных об адресах</p>';
-  return addresses.map(a => `
-    <div class="info-row"><span class="info-label">${a.type || 'Адрес'}</span><span class="info-value"><span>${a.address || '—'}</span></span></div>
-  `).join('');
-}
-
-function renderEditAddresses() {
-  return tempAddresses.map((a, index) => `
-    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
-      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-address" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
-      <div class="dashboard-grid" style="gap: 12px;">
-        <div class="form-group col-4" style="margin: 0;"><label class="form-label">Тип</label><input type="text" class="form-control addr-type" value="${escapeHtml(a.type || '')}"></div>
-        <div class="form-group col-8" style="margin: 0;"><label class="form-label">Адрес</label><input type="text" class="form-control addr-text" value="${escapeHtml(a.address || '')}"></div>
-      </div>
-    </div>
-  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-address-btn"><i class="fa-solid fa-plus"></i> Добавить еще адрес</button>`;
-}
-
-function renderViewEdo() {
-  const edo = clientData.edo_data || [];
-  if (edo.length === 0) return '<p class="text-muted">Нет данных об ЭДО</p>';
-  return edo.map(e => `
-    <div class="info-row"><span class="info-label">${e.service || 'ЭДО'}</span><span class="info-value"><span>${e.id || '—'}</span></span></div>
-  `).join('');
-}
-
-function renderEditEdo() {
-  return tempEdo.map((e, index) => `
-    <div class="card mb-3" style="padding: 16px; background: var(--bg-surface-hover); border: 1px solid var(--border-color); position: relative;">
-      ${index > 0 ? `<button type="button" class="btn btn-sm btn-danger remove-edo" data-index="${index}" style="position: absolute; top: 10px; right: 10px;"><i class="fa-solid fa-trash"></i></button>` : ''}
-      <div class="dashboard-grid" style="gap: 12px;">
-        <div class="form-group col-4" style="margin: 0;"><label class="form-label">Сервис</label><input type="text" class="form-control edo-service" value="${escapeHtml(e.service || '')}"></div>
-        <div class="form-group col-8" style="margin: 0;"><label class="form-label">Идентификатор</label><input type="text" class="form-control edo-id" value="${escapeHtml(e.id || '')}"></div>
-      </div>
-    </div>
-  `).join('') + `<button type="button" class="btn btn-outline btn-sm mt-2" id="add-edo-btn"><i class="fa-solid fa-plus"></i> Добавить еще ЭДО</button>`;
-}
-
-function bindDynamicListEvents() {
-  const collectBankData = () => {
-    const newBanks = [];
-    document.querySelectorAll('.bank-name').forEach((el, i) => {
-      newBanks.push({ bank_name: el.value, bik: document.querySelectorAll('.bank-bik')[i]?.value || '', account: document.querySelectorAll('.bank-account')[i]?.value || '' });
-    });
-    if (newBanks.length > 0) tempBanks = newBanks;
-  };
-  const collectAddressData = () => {
-    const newAddrs = [];
-    document.querySelectorAll('.addr-type').forEach((el, i) => {
-      newAddrs.push({ type: el.value, address: document.querySelectorAll('.addr-text')[i]?.value || '' });
-    });
-    if (newAddrs.length > 0) tempAddresses = newAddrs;
-  };
-  const collectEdoData = () => {
-    const newEdo = [];
-    document.querySelectorAll('.edo-service').forEach((el, i) => {
-      newEdo.push({ service: el.value, id: document.querySelectorAll('.edo-id')[i]?.value || '' });
-    });
-    if (newEdo.length > 0) tempEdo = newEdo;
-  };
-
-  document.getElementById('add-bank-btn')?.addEventListener('click', () => {
-    collectBankData(); tempBanks.push({ bank_name: '', bik: '', account: '' });
-    document.getElementById('banks-container').innerHTML = renderEditBanks(); bindDynamicListEvents();
-  });
-  document.querySelectorAll('.remove-bank').forEach(btn => {
-    btn.addEventListener('click', () => {
-      collectBankData(); tempBanks.splice(parseInt(btn.dataset.index), 1);
-      document.getElementById('banks-container').innerHTML = renderEditBanks(); bindDynamicListEvents();
-    });
-  });
-
-  document.getElementById('add-address-btn')?.addEventListener('click', () => {
-    collectAddressData(); tempAddresses.push({ type: '', address: '' });
-    document.getElementById('addresses-container').innerHTML = renderEditAddresses(); bindDynamicListEvents();
-  });
-  document.querySelectorAll('.remove-address').forEach(btn => {
-    btn.addEventListener('click', () => {
-      collectAddressData(); tempAddresses.splice(parseInt(btn.dataset.index), 1);
-      document.getElementById('addresses-container').innerHTML = renderEditAddresses(); bindDynamicListEvents();
-    });
-  });
-
-  document.getElementById('add-edo-btn')?.addEventListener('click', () => {
-    collectEdoData(); tempEdo.push({ service: '', id: '' });
-    document.getElementById('edo-container').innerHTML = renderEditEdo(); bindDynamicListEvents();
-  });
-  document.querySelectorAll('.remove-edo').forEach(btn => {
-    btn.addEventListener('click', () => {
-      collectEdoData(); tempEdo.splice(parseInt(btn.dataset.index), 1);
-      document.getElementById('edo-container').innerHTML = renderEditEdo(); bindDynamicListEvents();
-    });
-  });
+  renderNotes(); // <--- ТЕПЕРЬ ОНА ТОЧНО ОПРЕДЕЛЕНА ВЫШЕ
 }
 
 // --- ЗАГРУЗКА ДАННЫХ ---
@@ -532,7 +531,6 @@ if (btnSaveNote) {
   });
 }
 
-// --- ФУНКЦИЯ ЗАГРУЗКИ ФАЙЛА ---
 async function uploadFile(file, folder) {
   if (!file) return null;
   const fileExt = file.name.split('.').pop();
