@@ -303,7 +303,14 @@ if (btnSave) {
       const updates = {};
       fields.forEach(f => {
         const el = document.getElementById('edit-' + f);
-        if (el) updates[f] = el.value || null;
+        if (el) {
+          // Для short_name: если пусто, берем старое значение или "Без названия"
+          if (f === 'short_name') {
+            updates[f] = el.value.trim() || clientData.short_name || 'Без названия';
+          } else {
+            updates[f] = el.value.trim() || null;
+          }
+        }
       });
 
       updates.requisites_file_url = newRequisitesUrl;
